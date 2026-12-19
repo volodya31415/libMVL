@@ -541,14 +541,16 @@ return((mvl_vector_type(vec0)==LIBMVL_PACKED_LIST64) ? N-1 : N);
 static inline int mvl_validate_vector(LIBMVL_OFFSET64 offset, const void *data, LIBMVL_OFFSET64 data_size) {
 LIBMVL_VECTOR *vec;
 int element_size;
-if(offset+sizeof(LIBMVL_VECTOR_HEADER)>data_size)return(LIBMVL_ERR_INVALID_OFFSET);
+/* data_size should have been validated earlier during image load */
+if(offset>data_size-sizeof(LIBMVL_VECTOR_HEADER))return(LIBMVL_ERR_INVALID_OFFSET);
 vec=(LIBMVL_VECTOR *)&(((unsigned char *)data)[offset]);
 
 if(!(element_size=mvl_element_size(mvl_vector_type(vec))))return LIBMVL_ERR_UNKNOWN_TYPE;
 
-if(offset+sizeof(LIBMVL_VECTOR_HEADER)+mvl_vector_length(vec)*element_size>data_size)return(LIBMVL_ERR_INVALID_LENGTH);
+if(mvl_vector_length(vec)*element_size>data_size-offset-sizeof(LIBMVL_VECTOR_HEADER))return(LIBMVL_ERR_INVALID_LENGTH);
 
 if(mvl_vector_type(vec)==LIBMVL_PACKED_LIST64) {
+	if(mvl_vector_length(vec)<1)return(LIBMVL_ERR_INVALID_LENGTH);
 	/* We check the first and last pointer of the packed list, as checking all the entries is inefficient
 	 * A valid packed list will have all entries in increasing order, which is easy to check at the point of use
 	 */
@@ -559,9 +561,10 @@ if(mvl_vector_type(vec)==LIBMVL_PACKED_LIST64) {
 	vec2=(LIBMVL_VECTOR *)&(((unsigned char *)data)[offset2-sizeof(LIBMVL_VECTOR_HEADER)]);
 
 	if(mvl_vector_type(vec2)!=LIBMVL_VECTOR_UINT8)return(LIBMVL_ERR_UNKNOWN_TYPE);
-	if(offset2+mvl_vector_length(vec2)>data_size)return(LIBMVL_ERR_INVALID_LENGTH);
+	if(mvl_vector_length(vec2)>data_size-offset2)return(LIBMVL_ERR_INVALID_LENGTH);
 	
-	if(mvl_vector_data_offset(vec)[mvl_vector_length(vec)-1]>offset2+mvl_vector_length(vec2))return(LIBMVL_ERR_INVALID_OFFSET);
+	LIBMVL_OFFSET64 offset3=mvl_vector_data_offset(vec)[mvl_vector_length(vec)-1];
+	if((offset3<offset2) || (offset3-offset2>mvl_vector_length(vec2)))return(LIBMVL_ERR_INVALID_OFFSET);
 	
 	return(0);
 	}
@@ -1067,7 +1070,7 @@ LIBMVL_OFFSET64 i;
 double d;
 unsigned *d_ext=(unsigned *)&d;
 for(i=0;i<count;i++) {
-	d=data[i];
+	d=data[i]+0.0;
 	x=(x + d_ext[0]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
@@ -1099,7 +1102,7 @@ LIBMVL_OFFSET64 i;
 double d;
 unsigned *d_ext=(unsigned *)&d;
 for(i=0;i<count;i++) {
-	d=data[i];
+	d=data[i]+0.0;
 	x=(x + d_ext[0]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
