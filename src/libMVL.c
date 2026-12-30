@@ -970,7 +970,11 @@ while(i_start<index_count) {
 							break;
 							}
 						default:
-							error("Internal error: unknown enum type %d", enum_type);
+							if(cache!=NULL)mvl_free_named_list(cache);
+							free(vec_buffer);
+							free(level_map);
+							mvl_set_error(ctx, LIBMVL_ERR_UNKNOWN_TYPE);
+							return(LIBMVL_NULL_OFFSET);
 							break;
 						}
 					break;
@@ -998,7 +1002,11 @@ while(i_start<index_count) {
 							break;
 							}
 						default:
-							error("Internal error: unknown enum type %d", enum_type);
+							if(cache!=NULL)mvl_free_named_list(cache);
+							free(vec_buffer);
+							free(level_map);
+							mvl_set_error(ctx, LIBMVL_ERR_UNKNOWN_TYPE);
+							return(LIBMVL_NULL_OFFSET);
 							break;
 						}
 					break;
@@ -1026,13 +1034,22 @@ while(i_start<index_count) {
 							break;
 							}
 						default:
-							error("Internal error: unknown enum type %d", enum_type);
+							if(cache!=NULL)mvl_free_named_list(cache);
+							free(vec_buffer);
+							free(level_map);
+							mvl_set_error(ctx, LIBMVL_ERR_UNKNOWN_TYPE);
+							return(LIBMVL_NULL_OFFSET);
 							break;
 						}
 					break;
 					}
 				default:
-					error("Unsupported fuse of MVL_OBJECT into string enum");
+					/* Unsupported fuse */
+					if(cache!=NULL)mvl_free_named_list(cache);
+					free(vec_buffer);
+					free(level_map);
+					mvl_set_error(ctx, LIBMVL_ERR_UNKNOWN_TYPE);
+					return(LIBMVL_NULL_OFFSET);
 					break;						
 				}
 
