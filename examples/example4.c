@@ -12,7 +12,7 @@ float af[NDF];
 
 int ai[NDF];
 
-char * ac[NDF];
+unsigned char * ac[NDF];
 
 int main(int argc, char *argv[])
 {
