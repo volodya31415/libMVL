@@ -1,4 +1,4 @@
-/* (c) Vladimir Dergachev 2019 */
+/* (c) Vladimir Dergachev 2019-2026 */
 
 #ifndef __LIBMVL_H__
 #define __LIBMVL_H__
@@ -51,17 +51,24 @@ extern "C" {
  */
 
 
-#define LIBMVL_VECTOR_UINT8	1       
-#define LIBMVL_VECTOR_INT32	2        
-#define LIBMVL_VECTOR_INT64	3     
-#define LIBMVL_VECTOR_FLOAT	4       
-#define LIBMVL_VECTOR_DOUBLE	5       
-#define LIBMVL_VECTOR_OFFSET64	100    
-#define LIBMVL_VECTOR_CSTRING	101    
+#define LIBMVL_VECTOR_UINT8	1
+#define LIBMVL_VECTOR_INT32	2
+#define LIBMVL_VECTOR_INT64	3
+#define LIBMVL_VECTOR_FLOAT	4
+#define LIBMVL_VECTOR_DOUBLE	5
+#define LIBMVL_VECTOR_OFFSET64	100
+#define LIBMVL_VECTOR_CSTRING	101
 
 #define LIBMVL_PACKED_LIST64 	102     
 #define LIBMVL_VECTOR_CHECKSUM 	103
 
+/* ENUMS */
+/* 2 and 4 bit are reserved for now */
+#define LIBMVL_VECTOR_ENUM_STRING_UINT2			201
+#define LIBMVL_VECTOR_ENUM_STRING_UINT4			202
+#define LIBMVL_VECTOR_ENUM_STRING_UINT8			203
+#define LIBMVL_VECTOR_ENUM_STRING_UINT16		204
+#define LIBMVL_VECTOR_ENUM_STRING_UINT32		205
 
 #define LIBMVL_VECTOR_POSTAMBLE1 1000		/* Old format using DIRECTORY_ENTRY */
 #define LIBMVL_VECTOR_POSTAMBLE2 1001		/* New format using named list */
@@ -77,7 +84,11 @@ static inline int mvl_element_size(int type)
 switch(type) {
 	case LIBMVL_VECTOR_UINT8:
 	case LIBMVL_VECTOR_CSTRING:
+	case LIBMVL_VECTOR_ENUM_STRING_UINT8:
 		return 1;
+	case LIBMVL_VECTOR_ENUM_STRING_UINT16:
+		return 2;
+	case LIBMVL_VECTOR_ENUM_STRING_UINT32:
 	case LIBMVL_VECTOR_INT32:
 	case LIBMVL_VECTOR_FLOAT:
 		return 4;
@@ -124,6 +135,15 @@ typedef struct {
 	LIBMVL_OFFSET64 metadata;
 	} LIBMVL_VECTOR_HEADER;
 
+/*! @brief This structure describes the header of MVL vector with up to 5 additional 64-bit auxiliary fields. It is basically LIBMVL_VECTOR without the actual data
+ */
+typedef struct {
+		LIBMVL_OFFSET64 length;
+		int type;
+		int reserved;
+		LIBMVL_OFFSET64 aux[5];
+		LIBMVL_OFFSET64 metadata;
+		} LIBMVL_AUX64_VECTOR_HEADER;
 
 /*!
  *  @def LIBMVL_CHECKSUM_ALGORITHM_INTERNAL1_HASH64
@@ -185,6 +205,8 @@ typedef struct {
 	LIBMVL_VECTOR_HEADER header;
 	union {
 		unsigned char b[8];
+		unsigned short u16[4];
+		unsigned int u32[2];
 		int i[2];
 		long long i64[1];
 		float f[2];
@@ -206,22 +228,30 @@ typedef union {
 		};
 		struct {
 		LIBMVL_VECTOR_HEADER header1;
-		int i[];
+		unsigned short u16[];
 		};
 		struct {
 		LIBMVL_VECTOR_HEADER header2;
-		long long i64[];
+		unsigned int u32[];
 		};
 		struct {
 		LIBMVL_VECTOR_HEADER header3;
-		float f[];
+		int i[];
 		};
 		struct {
 		LIBMVL_VECTOR_HEADER header4;
-		double d[];
+		long long i64[];
 		};
 		struct {
 		LIBMVL_VECTOR_HEADER header5;
+		float f[];
+		};
+		struct {
+		LIBMVL_VECTOR_HEADER header6;
+		double d[];
+		};
+		struct {
+		LIBMVL_VECTOR_HEADER header7;
 		LIBMVL_OFFSET64 offset[];
 		};
 	} LIBMVL_VECTOR;
@@ -273,6 +303,11 @@ typedef struct {
 	LIBMVL_PREAMBLE tmp_preamble;
 	LIBMVL_POSTAMBLE tmp_postamble;
 	LIBMVL_VECTOR_HEADER tmp_vh;
+
+	LIBMVL_OFFSET64 tmp_buf1_size;
+	LIBMVL_OFFSET64 tmp_buf2_size;
+	unsigned char *tmp_buf1;
+	unsigned char *tmp_buf2;
 	
 	int abort_on_error;
 	int flags;
@@ -320,6 +355,9 @@ typedef struct {
 #define LIBMVL_ERR_NO_CHECKSUMS		-25
 #define LIBMVL_ERR_NO_DATA		-26
 #define LIBMVL_ERR_MVL_FILE_TOO_SHORT	-27
+#define LIBMVL_ERR_INVALID_START_STOP	-28
+#define LIBMVL_ERR_INDEX_OUT_OF_RANGE	-29
+#define LIBMVL_ERR_INVALID_SORTED_HASH_MAP_INDEX -30
 
 LIBMVL_CONTEXT *mvl_create_context(void);
 void mvl_free_context(LIBMVL_CONTEXT *ctx);
@@ -354,16 +392,18 @@ const char * mvl_strerror(LIBMVL_CONTEXT *ctx);
 #define LIBMVL_NULL_OFFSET 	0
 
 
+LIBMVL_OFFSET64 mvl_write_vector_vh(LIBMVL_CONTEXT *ctx, LIBMVL_VECTOR_HEADER *vh, const void *data);
 LIBMVL_OFFSET64 mvl_write_vector(LIBMVL_CONTEXT *ctx, int type, LIBMVL_OFFSET64 length, const void *data, LIBMVL_OFFSET64 metadata);
 
 /* This is identical to mvl_write_vector() except that it allows to reserve space for more data than is supplied. */
+LIBMVL_OFFSET64 mvl_start_write_vector_vh(LIBMVL_CONTEXT *ctx, LIBMVL_VECTOR_HEADER *vh, LIBMVL_OFFSET64 length, const void *data);
 LIBMVL_OFFSET64 mvl_start_write_vector(LIBMVL_CONTEXT *ctx, int type, LIBMVL_OFFSET64 expected_length, LIBMVL_OFFSET64 length, const void *data, LIBMVL_OFFSET64 metadata);
 /* Rewrite data in already written vector with offset base_offset */
 /* In particular this allows vectors to be built up in pieces, by calling mvl_start_write_vector first */
 void mvl_rewrite_vector(LIBMVL_CONTEXT *ctx, int type, LIBMVL_OFFSET64 base_offset, LIBMVL_OFFSET64 idx, long length, const void *data);
 
 
-LIBMVL_OFFSET64 mvl_write_concat_vectors(LIBMVL_CONTEXT *ctx, int type, long nvec, const long *lengths, void **data, LIBMVL_OFFSET64 metadata);
+LIBMVL_OFFSET64 mvl_write_concat_vectors(LIBMVL_CONTEXT *ctx, int type, long nvec, const LIBMVL_OFFSET64 *lengths, void **data, LIBMVL_OFFSET64 metadata);
 
 /* This computes vector vec[index] 
  * Indices do not have to be distinct
@@ -425,6 +465,9 @@ void mvl_free_named_list(LIBMVL_NAMED_LIST *L);
  */
 void mvl_recompute_named_list_hash(LIBMVL_NAMED_LIST *L);
 
+
+void mvl_sort_named_list(LIBMVL_NAMED_LIST *L);
+
 long mvl_add_list_entry(LIBMVL_NAMED_LIST *L, long tag_length, const char *tag, LIBMVL_OFFSET64 offset);
 LIBMVL_OFFSET64 mvl_find_list_entry(LIBMVL_NAMED_LIST *L, long tag_length, const char *tag);
 LIBMVL_OFFSET64 mvl_write_attributes_list(LIBMVL_CONTEXT *ctx, LIBMVL_NAMED_LIST *L);
@@ -462,18 +505,18 @@ void mvl_close(LIBMVL_CONTEXT *ctx);
 void mvl_write_preamble(LIBMVL_CONTEXT *ctx);
 void mvl_write_postamble(LIBMVL_CONTEXT *ctx);
 
-/*! @brief Return type of data from a pointer to LIBMVL_VECTOR 
+/*! @brief Return type of data from a pointer to LIBMVL_VECTOR
  */
 #define mvl_vector_type(data)   (((LIBMVL_VECTOR_HEADER *)(data))->type)
 
-/*! @brief Return number of elements from a pointer to LIBMVL_VECTOR 
+/*! @brief Return number of elements from a pointer to LIBMVL_VECTOR
  */
 #define mvl_vector_length(data)   (((LIBMVL_VECTOR_HEADER *)(data))->length)
 
 /*! @brief Return number of entries in the vector. Currently this is the same as mvl_vector_length() for all types except LIBMVL_PACKED_LIST64
  *  @param vec pointer to start of the vector
  */
-static inline LIBMVL_OFFSET64 mvl_vector_nentries(void *vec)
+static inline LIBMVL_OFFSET64 mvl_vector_nentries(const void *vec)
 {
 LIBMVL_VECTOR_HEADER *vec0=(LIBMVL_VECTOR_HEADER *)vec;
 LIBMVL_OFFSET64 N;
@@ -501,6 +544,12 @@ return((mvl_vector_type(vec0)==LIBMVL_PACKED_LIST64) ? N-1 : N);
  *  @def mvl_vector_data_uint8(data)
  * 	Access UINT8 array of LIBMVL_VECTOR
  * 	
+ *  @def mvl_vector_data_uint16(data)
+ * 	Access UINT16 array of LIBMVL_VECTOR
+ * 	
+ *  @def mvl_vector_data_uint32(data)
+ * 	Access UINT32 array of LIBMVL_VECTOR
+ * 	
  *  @def mvl_vector_data_int32(data)
  * 	Access INT32 array of LIBMVL_VECTOR
  * 	
@@ -521,11 +570,17 @@ return((mvl_vector_type(vec0)==LIBMVL_PACKED_LIST64) ? N-1 : N);
  */
 
 #define mvl_vector_data_uint8(data)	((unsigned char *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
+#define mvl_vector_data_uint16(data)	((unsigned short *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
+#define mvl_vector_data_uint32(data)	((unsigned int *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
 #define mvl_vector_data_int32(data)	((int *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
 #define mvl_vector_data_int64(data)	((long long int *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
 #define mvl_vector_data_float(data)	((float *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
 #define mvl_vector_data_double(data)	((double *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
 #define mvl_vector_data_offset(data)	((LIBMVL_OFFSET64 *)(((const char *) data)+sizeof(LIBMVL_VECTOR_HEADER)))
+
+/*! @brief Return offset to vector holding enum levels from a pointer to LIBMVL_VECTOR
+ */
+#define mvl_vector_enum_levels(data)   (((LIBMVL_AUX64_VECTOR_HEADER *)(data))->aux[0])
 
 /*! @brief Return offset to metadata of given LIBMVL_VECTOR
  */
@@ -534,42 +589,89 @@ return((mvl_vector_type(vec0)==LIBMVL_PACKED_LIST64) ? N-1 : N);
 
 /*! @brief This function returns 0 if the offset into data points to a valid vector, or a negative error code otherwise. 
  *  @param offset an offset into memory mapped data where the LIBMVL_VECTOR is located
+ *  @param expected_type  expected vector type, -1 if any type will do
  *  @param data  pointer to beginning of memory mapped data
  *  @param data_size an upper limit for valid offsets - usually the size of mapped MVL file.
  *  if data_size is set to ~0LLU the checks are bypassed
  */
-static inline int mvl_validate_vector(LIBMVL_OFFSET64 offset, const void *data, LIBMVL_OFFSET64 data_size) {
+static inline int mvl_validate_vector_type(LIBMVL_OFFSET64 offset, int expected_type, const void *data, LIBMVL_OFFSET64 data_size) 
+{
 LIBMVL_VECTOR *vec;
 int element_size;
+int type;
 /* data_size should have been validated earlier during image load */
 if(offset>data_size-sizeof(LIBMVL_VECTOR_HEADER))return(LIBMVL_ERR_INVALID_OFFSET);
 vec=(LIBMVL_VECTOR *)&(((unsigned char *)data)[offset]);
 
-if(!(element_size=mvl_element_size(mvl_vector_type(vec))))return LIBMVL_ERR_UNKNOWN_TYPE;
+if(expected_type<0) {
+	type=mvl_vector_type(vec);
+	} else {
+	type=expected_type;
+	if(type!=mvl_vector_type(vec)) {
+		return LIBMVL_ERR_UNKNOWN_TYPE;
+		}
+	}
 
-if(mvl_vector_length(vec)*element_size>data_size-offset-sizeof(LIBMVL_VECTOR_HEADER))return(LIBMVL_ERR_INVALID_LENGTH);
+if(!(element_size=mvl_element_size(type)))return LIBMVL_ERR_UNKNOWN_TYPE;
 
-if(mvl_vector_type(vec)==LIBMVL_PACKED_LIST64) {
-	if(mvl_vector_length(vec)<1)return(LIBMVL_ERR_INVALID_LENGTH);
-	/* We check the first and last pointer of the packed list, as checking all the entries is inefficient
-	 * A valid packed list will have all entries in increasing order, which is easy to check at the point of use
-	 */
-	LIBMVL_OFFSET64 offset2=mvl_vector_data_offset(vec)[0];
-	LIBMVL_VECTOR *vec2;
-	if(offset2 < sizeof(LIBMVL_VECTOR_HEADER) || offset2>data_size)return(LIBMVL_ERR_INVALID_OFFSET);
+if(mvl_vector_length(vec)>(data_size-offset-sizeof(LIBMVL_VECTOR_HEADER)+element_size-1)/element_size)return(LIBMVL_ERR_INVALID_LENGTH);
 
-	vec2=(LIBMVL_VECTOR *)&(((unsigned char *)data)[offset2-sizeof(LIBMVL_VECTOR_HEADER)]);
-
-	if(mvl_vector_type(vec2)!=LIBMVL_VECTOR_UINT8)return(LIBMVL_ERR_UNKNOWN_TYPE);
-	if(mvl_vector_length(vec2)>data_size-offset2)return(LIBMVL_ERR_INVALID_LENGTH);
+switch(type) {
+	case LIBMVL_PACKED_LIST64: {
+		if(mvl_vector_length(vec)<1)return(LIBMVL_ERR_INVALID_LENGTH);
+		/* We check the first and last pointer of the packed list, as checking all the entries is inefficient
+		 * A valid packed list will have all entries in increasing order, which is easy to check at the point of use
+		 */
+		LIBMVL_OFFSET64 offset2=mvl_vector_data_offset(vec)[0];
+		LIBMVL_VECTOR *vec2;
+		if(offset2 < sizeof(LIBMVL_VECTOR_HEADER) || offset2>data_size)return(LIBMVL_ERR_INVALID_OFFSET);
 	
-	LIBMVL_OFFSET64 offset3=mvl_vector_data_offset(vec)[mvl_vector_length(vec)-1];
-	if((offset3<offset2) || (offset3-offset2>mvl_vector_length(vec2)))return(LIBMVL_ERR_INVALID_OFFSET);
+		vec2=(LIBMVL_VECTOR *)&(((unsigned char *)data)[offset2-sizeof(LIBMVL_VECTOR_HEADER)]);
 	
-	return(0);
+		if(mvl_vector_type(vec2)!=LIBMVL_VECTOR_UINT8)return(LIBMVL_ERR_UNKNOWN_TYPE);
+		if(mvl_vector_length(vec2)>data_size-offset2)return(LIBMVL_ERR_INVALID_LENGTH);
+		
+		LIBMVL_OFFSET64 offset3=mvl_vector_data_offset(vec)[mvl_vector_length(vec)-1];
+		if((offset3<offset2) || (offset3-offset2>mvl_vector_length(vec2)))return(LIBMVL_ERR_INVALID_OFFSET);
+		
+		return(0);
+		}
+	case LIBMVL_VECTOR_ENUM_STRING_UINT8:
+	case LIBMVL_VECTOR_ENUM_STRING_UINT16:
+	case LIBMVL_VECTOR_ENUM_STRING_UINT32: {
+		int err;
+		LIBMVL_OFFSET64 levels_offset=mvl_vector_enum_levels(vec);
+		if((err=mvl_validate_vector_type(levels_offset, LIBMVL_PACKED_LIST64, data, data_size))) {
+			return(err);
+			}
+		if(mvl_vector_type(&(((unsigned char *)data)[levels_offset]))!=LIBMVL_PACKED_LIST64) {
+			return(LIBMVL_ERR_UNKNOWN_TYPE);
+			}
+		return(0);
+		}
 	}
 
 return(0);
+}
+
+/*! @brief This function returns 0 if the offset into data points to a valid vector, or a negative error code otherwise. 
+ *  @param offset an offset into memory mapped data where the LIBMVL_VECTOR is located
+ *  @param data  pointer to beginning of memory mapped data
+ *  @param data_size an upper limit for valid offsets - usually the size of mapped MVL file.
+ *  if data_size is set to ~0LLU the checks are bypassed
+ */
+static inline int mvl_validate_vector(LIBMVL_OFFSET64 offset, const void *data, LIBMVL_OFFSET64 data_size) 
+{
+return(mvl_validate_vector_type(offset, -1, data, data_size));
+}
+
+/*! @brief A convenience version of mvl_validate_vector() that uses data and data_size from MVL context. This function returns 0 if the offset into data points to a valid vector, or a negative error code otherwise. 
+ *  @param ctx  MVL context pointer
+ *  @param offset an offset into memory mapped data where the LIBMVL_VECTOR is located
+ *  @param expected_type  expected vector type, -1 if any type will do
+ */
+static inline int mvl_validate_vector2_type(LIBMVL_CONTEXT *ctx, LIBMVL_OFFSET64 offset, int expected_type) {
+return(mvl_validate_vector_type(offset, expected_type, MVL_CONTEXT_DATA(ctx), MVL_CONTEXT_DATA_SIZE(ctx)));
 }
 
 /*! @brief A convenience version of mvl_validate_vector() that uses data and data_size from MVL context. This function returns 0 if the offset into data points to a valid vector, or a negative error code otherwise. 
@@ -698,12 +800,14 @@ switch(mvl_vector_type(vec)) {
  * @param idx index into the entry
  * @return vector value converted into a double, or a NAN if anything went wrong.
  */
-static inline double mvl_named_list_get_double(LIBMVL_NAMED_LIST *L, const void *data, long tag_length, const char *tag, long idx)
+static inline double mvl_named_list_get_double(LIBMVL_NAMED_LIST *L, const void *data, LIBMVL_OFFSET64 data_size, long tag_length, const char *tag, long idx)
 {
 LIBMVL_VECTOR *vec;
 LIBMVL_OFFSET64 ofs;
 ofs=mvl_find_list_entry(L, tag_length, tag);
 if(ofs==0)return(NAN);
+
+if(mvl_validate_vector(ofs, data, data_size))return(NAN);
 
 vec=(LIBMVL_VECTOR *)&(((char *)data)[ofs]);
 return(mvl_as_double(vec, idx));
@@ -722,12 +826,14 @@ return(mvl_as_double(vec, idx));
  * @param def default value to return in case of errors
  * @return vector value converted into a double, or def if anything went wrong.
  */
-static inline double mvl_named_list_get_double_default(LIBMVL_NAMED_LIST *L, const void *data, long tag_length, const char *tag, long idx, double def)
+static inline double mvl_named_list_get_double_default(LIBMVL_NAMED_LIST *L, const void *data, LIBMVL_OFFSET64 data_size, long tag_length, const char *tag, long idx, double def)
 {
 LIBMVL_VECTOR *vec;
 LIBMVL_OFFSET64 ofs;
 ofs=mvl_find_list_entry(L, tag_length, tag);
 if(ofs==0)return(def);
+
+if(mvl_validate_vector(ofs, data, data_size))return(def);
 
 vec=(LIBMVL_VECTOR *)&(((char *)data)[ofs]);
 return(mvl_as_double_default(vec, idx, def));
@@ -745,12 +851,14 @@ return(mvl_as_double_default(vec, idx, def));
  * @param idx index into the entry
  * @return vector value, or LIBMVL_NULL_OFFSET if anything went wrong.
  */
-static inline LIBMVL_OFFSET64 mvl_named_list_get_offset(LIBMVL_NAMED_LIST *L, const void *data, long tag_length, const char *tag, long idx)
+static inline LIBMVL_OFFSET64 mvl_named_list_get_offset(LIBMVL_NAMED_LIST *L, const void *data, LIBMVL_OFFSET64 data_size, long tag_length, const char *tag, long idx)
 {
 LIBMVL_VECTOR *vec;
 LIBMVL_OFFSET64 ofs;
 ofs=mvl_find_list_entry(L, tag_length, tag);
 if(ofs==0)return(0);
+
+if(mvl_validate_vector(ofs, data, data_size))return(LIBMVL_NULL_OFFSET);
 
 vec=(LIBMVL_VECTOR *)&(((char *)data)[ofs]);
 return(mvl_as_offset(vec, idx));
@@ -1004,14 +1112,16 @@ x[7]=x7;
 static inline LIBMVL_OFFSET64 mvl_accumulate_int32_hash64(LIBMVL_OFFSET64 x, const int *data, LIBMVL_OFFSET64 count)
 {
 LIBMVL_OFFSET64 i;
-long long int d;
-unsigned *d_ext=(unsigned *)&d;
+union {
+	long long int d;
+	unsigned d_ext[2];
+	} val;
 for(i=0;i<count;i++) {
-	d=data[i];
-	x=(x + d_ext[0]);
+	val.d=data[i];
+	x=(x + val.d_ext[0]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
-	x=(x + d_ext[1]);
+	x=(x + val.d_ext[1]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
 	}
@@ -1035,14 +1145,16 @@ return(x);
 static inline LIBMVL_OFFSET64 mvl_accumulate_int64_hash64(LIBMVL_OFFSET64 x, const long long int *data, LIBMVL_OFFSET64 count)
 {
 LIBMVL_OFFSET64 i;
-long long int d;
-unsigned *d_ext=(unsigned *)&d;
+union {
+	long long int d;
+	unsigned d_ext[2];
+	} val;
 for(i=0;i<count;i++) {
-	d=data[i];
-	x=(x + d_ext[0]);
+	val.d=data[i];
+	x=(x + val.d_ext[0]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
-	x=(x + d_ext[1]);
+	x=(x + val.d_ext[1]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
 	}
@@ -1067,14 +1179,16 @@ return(x);
 static inline LIBMVL_OFFSET64 mvl_accumulate_float_hash64(LIBMVL_OFFSET64 x, const float *data, LIBMVL_OFFSET64 count)
 {
 LIBMVL_OFFSET64 i;
-double d;
-unsigned *d_ext=(unsigned *)&d;
+union {
+	double d;
+	unsigned d_ext[2];
+	} val;
 for(i=0;i<count;i++) {
-	d=data[i]+0.0;
-	x=(x + d_ext[0]);
+	val.d=data[i]+0.0;
+	x=(x + val.d_ext[0]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
-	x=(x + d_ext[1]);
+	x=(x + val.d_ext[1]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
 	}
@@ -1099,14 +1213,16 @@ return(x);
 static inline LIBMVL_OFFSET64 mvl_accumulate_double_hash64(LIBMVL_OFFSET64 x, const double *data, LIBMVL_OFFSET64 count)
 {
 LIBMVL_OFFSET64 i;
-double d;
-unsigned *d_ext=(unsigned *)&d;
+union {
+	double d;
+	unsigned d_ext[2];
+	} val;
 for(i=0;i<count;i++) {
-	d=data[i]+0.0;
-	x=(x + d_ext[0]);
+	val.d=data[i]+0.0;
+	x=(x + val.d_ext[0]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
-	x=(x + d_ext[1]);
+	x=(x + val.d_ext[1]);
 	x*=13397683724573242421LLU;
 	x^=x>>33;
 	}
@@ -1224,7 +1340,7 @@ void mvl_find_groups(LIBMVL_OFFSET64 indices_count, const LIBMVL_OFFSET64 *indic
  *  These are very convenient to describe vector stretches with some properties. Also see description of LIBMVL_PACKED_LIST64.
  */
 typedef struct {
-	LIBMVL_OFFSET64 size;   //!<  Space allocated for start and stop arrays
+	LIBMVL_OFFSET64 size;   //!<  Space allocated for start and stop array
 	LIBMVL_OFFSET64 count;  //!<  extent has count valid elements
 	LIBMVL_OFFSET64 *offset; //!<  First extent element
 	} LIBMVL_PARTITION;
@@ -1306,6 +1422,63 @@ while(idx<count) {
 	}
 }
 
+/*! @brief Flags common to all indices
+ *  @def MVL_INDEX_FLAG_MASK
+ *   Mask describing bits where common flags can be present
+ *  @def MVL_INDEX_FLAG_POSITION_EXACT 
+ *   Index has the property that hash values passed from original set uniquely identify position. This implies that (check_bits+key_bits) of original hash values of original are distinct.
+ * @def MVL_INDEX_FLAG_HASH_EXACT
+ *   Index has the property that hash values passed from original set uniquely identify hash value (which might be repeated)
+ * @def MVL_INDEX_FLAG_USING_HASH
+ *   Index was constructed by hashing provided key values, as opposed to passing raw 64-bit values
+ */
+
+#define MVL_INDEX_FLAG_MASK 0xffff0000U
+#define MVL_INDEX_FLAG_POSITION_EXACT	(1<<16)
+#define MVL_INDEX_FLAG_HASH_EXACT	(1<<17)
+#define MVL_INDEX_FLAG_USING_HASH	(1<<18)
+
+/*! @brief Flags describing SORTED_HASH_MAP state
+ * @def MVL_SORTED_HASH_MAP_FLAG_OWN_SHM
+ *   SORTED_HASH_MAP owns structure, which will be freed by mvl_free_sorted_hash_map()
+ * @def MVL_SORTED_HASH_MAP_FLAG_OWN_KEY_MAP
+ *   SORTED_HASH_MAP member key_map owns allocated memory
+ * @def MVL_SORTED_HASH_MAP_FLAG_OWN_INDICES
+ *   SORTED_HASH_MAP member indices owns allocated memory
+ */
+
+#define MVL_SORTED_HASH_MAP_FLAG_OWN_SHM	(1<<0)
+#define MVL_SORTED_HASH_MAP_FLAG_OWN_KEY_MAP	(1<<1)
+#define MVL_SORTED_HASH_MAP_FLAG_OWN_INDICES	(1<<2)
+#define MVL_SORTED_HASH_MAP_FLAG_OWN_VEC_TYPES	(1<<4)
+
+/*! @brief A different way to construct associative maps and find groupings. Uses only two arrays and works well for unique or almost unique keys.
+ *     Sorted has map uses (key_bits+check_bits) of hash values to identify entries. Thus two hash having these bits the same return identical results.
+ *     The flags contain two bits that tell whether (key_bits+check_bits) were sufficient to identify individual hashes passed during creation of the hash map,
+ *     and whether they were sufficient to identify the index of hash (i.e. position in the array).
+ *     In the latter case the map is bijective on the original set of hashes.
+ * 
+ *  This structure can either be allocated by mvl_allocate_sorted_hash_map() or constructed by the caller. In the latter case read comments describing size constraints. You can use flags to indicate that some arrays are not to be freed, such as when they point into memory mapped data.
+ */
+typedef struct {
+	LIBMVL_OFFSET64 indices_size; //!< allocated spaces for indices
+	LIBMVL_OFFSET64 indices_free; //!< number of indices
+	LIBMVL_OFFSET64 *indices; //!< array of indices and check bits. The indices form a permutation of 0:(indices_free-1)
+	LIBMVL_OFFSET64 *key_map; //!< has size 2^key_bits+1
+	LIBMVL_OFFSET64 vec_count;  //!< Number of vectors used to produce hashes
+	int *vec_types; 	   //!< Types of vectors used to produce hashes
+	int flags;                //!< flags describing SORTED_HASH_MAP state
+	unsigned char key_bits; //!< number of bits in hash keys - fewer bits mean more collisions, but also less memory used
+	unsigned char check_bits; //!< number of bits in hash check. These use free space in indices and must be smaller than 64-ceil(log(indices_free)/log(2))
+	unsigned char index_bits; //!< 2^index_bits is larger than indices_free
+	unsigned char reserved;
+	} LIBMVL_SORTED_HASH_MAP;
+
+LIBMVL_SORTED_HASH_MAP * mvl_compute_sort_hash_map_in_memory(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *hash, unsigned char key_bits, unsigned char check_bits);
+void mvl_free_sorted_hash_map(LIBMVL_SORTED_HASH_MAP *shm);
+LIBMVL_OFFSET64 mvl_write_sorted_hash_map_index(LIBMVL_CONTEXT *ctx, LIBMVL_SORTED_HASH_MAP *shm);
+int mvl_load_sorted_hash_map_index(LIBMVL_CONTEXT *ctx, void *data, LIBMVL_OFFSET64 data_size, LIBMVL_OFFSET64 offset, LIBMVL_SORTED_HASH_MAP *shm);
+
 
 /*! @brief Vector statistics.
  * 
@@ -1327,8 +1500,9 @@ void mvl_normalize_vector(const LIBMVL_VECTOR *vec, const LIBMVL_VEC_STATS *stat
 /*! @brief Index types
  * 
  */
-#define MVL_EXTENT_INDEX	1
-#define MVL_SPATIAL_INDEX1	2
+#define MVL_EXTENT_INDEX		1
+#define MVL_SPATIAL_INDEX1		2
+#define MVL_SORTED_HASH_MAP_INDEX	3
 
 
 #ifdef __cplusplus

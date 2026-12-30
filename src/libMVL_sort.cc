@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include <cstring>
 #include <algorithm>
 #include <vector>
 #include <functional>
@@ -13,7 +14,7 @@ template <class Numeric>
 static void sort_indices_asc(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *indices, Numeric *data)
 {
 
-pdqidxsort_branchless(data, data+count, indices, [](Numeric a, Numeric b) { return (a<b);});
+pdqidxsort_branchless(data, data+count, indices, [](Numeric a, Numeric b) { bool nan1=isnan(a) ; bool nan2=isnan(b) ; if(nan1 && nan2) return false; if(nan1)return false; if(nan2)return true; return (a<b);});
 
 // for(int i=0;i<stop-start;i++) {
 // 	if(values[i]!=data[indices[i+start]])
@@ -30,7 +31,7 @@ template <class Numeric>
 static void sort_indices_desc(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *indices, Numeric *data)
 {
 
-pdqidxsort_branchless(data, data+count, indices, [](Numeric a, Numeric b) { return (a>b);});
+pdqidxsort_branchless(data, data+count, indices, [](Numeric a, Numeric b) {  bool nan1=isnan(a) ; bool nan2=isnan(b) ; if(nan1 && nan2) return false; if(nan1)return true; if(nan2)return false; return (a>b);});
 
 // for(int i=0;i<stop-start;i++) {
 // 	if(values[i]!=data[indices[i+start]])
@@ -85,13 +86,18 @@ template <class Numeric>
 void mvl_find_ties(LIBMVL_OFFSET64 start, LIBMVL_OFFSET64 stop, Numeric *data, std::vector<std::pair<LIBMVL_OFFSET64, LIBMVL_OFFSET64>> &ties)
 {
 LIBMVL_OFFSET64 i,j;
+
+if(stop<=start)return;
+
 i=0;
 while(i<stop-start-1) {
-	if(data[i]!=data[i+1]) {
+ 	bool nan1=isnan(data[i]); 
+  	bool nan2=isnan(data[i+1]); 
+	if((nan1!=nan2) || data[i]!=data[i+1]) {
 		i++;
 		continue;
 		}
-	for(j=i+2;(j<stop-start) && data[j]==data[i];j++);
+	for(j=i+2;(j<stop-start) && (data[j]==data[i] || (nan1 && isnan(data[j])));j++);
 	ties.push_back(std::make_pair(i+start, j+start));
 	i=j;
 	}
@@ -147,10 +153,13 @@ extern "C" {
 
 void mvl_indexed_sort_single_vector_asc(LIBMVL_OFFSET64 start, LIBMVL_OFFSET64 stop, LIBMVL_OFFSET64 *indices, LIBMVL_VECTOR *vec, void *data, mvl_scratch &scratch)
 {
+if(stop<=start)return;
 
 switch(mvl_vector_type(vec)) {
 	case LIBMVL_VECTOR_UINT8:
-	case LIBMVL_VECTOR_CSTRING: {
+	case LIBMVL_VECTOR_CSTRING: 
+	case LIBMVL_VECTOR_ENUM_STRING_UINT8:
+		{
 		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
 		unsigned char *b=mvl_vector_data_uint8(vec);
 		unsigned char *d=(unsigned char*)scratch.data();
@@ -158,7 +167,27 @@ switch(mvl_vector_type(vec)) {
 		sort_indices_asc(stop-start, indices+start, d);
 		break;
 		}
-	case LIBMVL_VECTOR_INT32: {
+	case LIBMVL_VECTOR_ENUM_STRING_UINT16:
+		{
+		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
+		unsigned short *b=mvl_vector_data_uint16(vec);
+		unsigned short *d=(unsigned short *)scratch.data();
+		for(LIBMVL_OFFSET64 i=0;i<stop-start;i++)d[i]=b[indices[i+start]];
+		sort_indices_asc(stop-start, indices+start, d);
+		break;
+		}
+	case LIBMVL_VECTOR_ENUM_STRING_UINT32:
+		{
+		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
+		unsigned int *b=mvl_vector_data_uint32(vec);
+		unsigned int *d=(unsigned int *)scratch.data();
+		for(LIBMVL_OFFSET64 i=0;i<stop-start;i++)d[i]=b[indices[i+start]];
+		sort_indices_asc(stop-start, indices+start, d);
+		break;
+		}
+		
+	case LIBMVL_VECTOR_INT32: 
+		{
 		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
 		int *b=mvl_vector_data_int32(vec);
 		int *d=(int *)scratch.data();
@@ -209,9 +238,12 @@ switch(mvl_vector_type(vec)) {
 void mvl_indexed_sort_single_vector_desc(LIBMVL_OFFSET64 start, LIBMVL_OFFSET64 stop, LIBMVL_OFFSET64 *indices, LIBMVL_VECTOR *vec, void *data, mvl_scratch &scratch)
 {
 
+if(stop<=start)return;
 switch(mvl_vector_type(vec)) {
 	case LIBMVL_VECTOR_UINT8:
-	case LIBMVL_VECTOR_CSTRING: {
+	case LIBMVL_VECTOR_CSTRING: 
+	case LIBMVL_VECTOR_ENUM_STRING_UINT8:
+		{
 		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
 		unsigned char *b=mvl_vector_data_uint8(vec);
 		unsigned char *d=(unsigned char*)scratch.data();
@@ -219,7 +251,26 @@ switch(mvl_vector_type(vec)) {
 		sort_indices_desc(stop-start, indices+start, d);
 		break;
 		}
-	case LIBMVL_VECTOR_INT32: {
+	case LIBMVL_VECTOR_ENUM_STRING_UINT16:
+		{
+		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
+		unsigned short *b=mvl_vector_data_uint16(vec);
+		unsigned short *d=(unsigned short *)scratch.data();
+		for(LIBMVL_OFFSET64 i=0;i<stop-start;i++)d[i]=b[indices[i+start]];
+		sort_indices_desc(stop-start, indices+start, d);
+		break;
+		}
+	case LIBMVL_VECTOR_ENUM_STRING_UINT32:
+		{
+		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
+		unsigned int *b=mvl_vector_data_uint32(vec);
+		unsigned int *d=(unsigned int *)scratch.data();
+		for(LIBMVL_OFFSET64 i=0;i<stop-start;i++)d[i]=b[indices[i+start]];
+		sort_indices_desc(stop-start, indices+start, d);
+		break;
+		}
+	case LIBMVL_VECTOR_INT32: 
+		{
 		if(scratch.reserve((stop-start)*mvl_element_size(mvl_vector_type(vec)))<0)break;
 		int *b=mvl_vector_data_int32(vec);
 		int *d=(int *)scratch.data();
@@ -289,14 +340,31 @@ void mvl_indexed_find_ties(LIBMVL_OFFSET64 start, LIBMVL_OFFSET64 stop, LIBMVL_O
 {
 if(scratch.error()<0)return;
 
+if(stop<=start)return;
+
 switch(mvl_vector_type(vec)) {
 	case LIBMVL_VECTOR_UINT8:
-	case LIBMVL_VECTOR_CSTRING: {
+	case LIBMVL_VECTOR_CSTRING: 
+	case LIBMVL_VECTOR_ENUM_STRING_UINT8:
+		{
 		unsigned char *d=(unsigned char*)scratch.data();
 		mvl_find_ties(start, stop, d, ties);
 		break;
 		}
-	case LIBMVL_VECTOR_INT32: {
+	case LIBMVL_VECTOR_ENUM_STRING_UINT16:
+		{
+		unsigned short *d=(unsigned short *)scratch.data();
+		mvl_find_ties(start, stop, d, ties);
+		break;
+		}
+	case LIBMVL_VECTOR_ENUM_STRING_UINT32:
+		{
+		unsigned int *d=(unsigned int *)scratch.data();
+		mvl_find_ties(start, stop, d, ties);
+		break;
+		}
+	case LIBMVL_VECTOR_INT32: 
+		{
 		int *d=(int *)scratch.data();
 		mvl_find_ties(start, stop, d, ties);
 		break;
@@ -395,6 +463,65 @@ if(ties1.size()>0) {
 	}
 
 return 0;
+}
+
+namespace {
+
+struct NamedListEntry {
+	unsigned char *tag;
+	long tag_length;
+	LIBMVL_OFFSET64 offset;
+	long original_index;
+};
+
+bool named_list_entry_less(const NamedListEntry &a,
+                           const NamedListEntry &b)
+{
+	long n=std::min(a.tag_length, b.tag_length);
+
+	if(n>0) {
+		int cmp=std::memcmp(a.tag, b.tag, (std::size_t)n);
+		if(cmp!=0)return(cmp<0);
+		}
+
+	if(a.tag_length!=b.tag_length)
+		return(a.tag_length<b.tag_length);
+
+	/* Preserve the original order of duplicate tags. */
+	return(a.original_index<b.original_index);
+}
+
+} /* anonymous namespace */
+
+
+/*! @brief Sort named list in ascending order of tags
+ *   @param L pointer to previously allocated LIBMVL_NAMED_LIST
+ */
+void mvl_sort_named_list(LIBMVL_NAMED_LIST *L)
+{
+if(L==NULL || L->free<=1)return;
+
+const std::size_t n=(std::size_t)L->free;
+std::vector<NamedListEntry> entries(n);
+
+for(std::size_t i=0;i<n;i++) {
+	entries[i].tag=L->tag[i];
+	entries[i].tag_length=L->tag_length[i];
+	entries[i].offset=L->offset[i];
+	entries[i].original_index=(long)i;
+	}
+
+pdqsort_branchless(entries.begin(), entries.end(),
+                named_list_entry_less);
+
+for(std::size_t i=0;i<n;i++) {
+	L->tag[i]=entries[i].tag;
+	L->tag_length[i]=entries[i].tag_length;
+	L->offset[i]=entries[i].offset;
+	}
+
+if(L->hash_size>0)
+	mvl_recompute_named_list_hash(L);
 }
 
 }
