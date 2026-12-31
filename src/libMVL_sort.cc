@@ -93,7 +93,7 @@ i=0;
 while(i<stop-start-1) {
  	bool nan1=isnan(data[i]); 
   	bool nan2=isnan(data[i+1]); 
-	if((nan1!=nan2) || data[i]!=data[i+1]) {
+	if((nan1!=nan2) || (!nan1 && (data[i]!=data[i+1]))) {
 		i++;
 		continue;
 		}
@@ -437,16 +437,16 @@ for(i=0;i<vec_count;i++) {
 	for(j=0;j<ties1.size();j++) {
 		switch(sort_function) {
 			case LIBMVL_SORT_LEXICOGRAPHIC:
-				mvl_indexed_sort_single_vector_asc(ties1[j].first, ties1[j].second, indices, vec[i], vec_data[i], scratch);
+				mvl_indexed_sort_single_vector_asc(ties1[j].first, ties1[j].second, indices, vec[i], vec_data==NULL ? NULL : vec_data[i], scratch);
 				break;
 			case LIBMVL_SORT_LEXICOGRAPHIC_DESC:
-				mvl_indexed_sort_single_vector_desc(ties1[j].first, ties1[j].second, indices, vec[i], vec_data[i], scratch);
+				mvl_indexed_sort_single_vector_desc(ties1[j].first, ties1[j].second, indices, vec[i], vec_data==NULL ? NULL : vec_data[i], scratch);
 				break;
 			default:
 				return -1;
 			}
 		
-		mvl_indexed_find_ties(ties1[j].first, ties1[j].second, indices, vec[i], vec_data[i], scratch, ties2);
+		mvl_indexed_find_ties(ties1[j].first, ties1[j].second, indices, vec[i], vec_data==NULL ? NULL : vec_data[i], scratch, ties2);
 		}
 	std::swap(ties1, ties2);
 	if(ties1.size()<1)break;

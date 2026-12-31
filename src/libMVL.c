@@ -2511,7 +2511,10 @@ for(i=0;i<N;i++) {
 			if(ad==0) {
 				if(bd==0)break;
 				return 0;
+				} else {
+				if(bd==0)return(0);
 				}
+			
 			LIBMVL_OFFSET64 alevels_offset=mvl_vector_enum_levels(avec);
 			LIBMVL_OFFSET64 blevels_offset=mvl_vector_enum_levels(bvec);
 			LIBMVL_VECTOR * alevels=(LIBMVL_VECTOR *)((unsigned char *)a->info->data[i]+alevels_offset);
@@ -2539,6 +2542,8 @@ for(i=0;i<N;i++) {
 			if(ad==0) {
 				if(bd==0)break;
 				return 0;
+				} else {
+				if(bd==0)return(0);
 				}
 			LIBMVL_OFFSET64 alevels_offset=mvl_vector_enum_levels(avec);
 			LIBMVL_OFFSET64 blevels_offset=mvl_vector_enum_levels(bvec);
@@ -2567,6 +2572,8 @@ for(i=0;i<N;i++) {
 			if(ad==0) {
 				if(bd==0)break;
 				return 0;
+				} else {
+				if(bd==0)return(0);
 				}
 			LIBMVL_OFFSET64 alevels_offset=mvl_vector_enum_levels(avec);
 			LIBMVL_OFFSET64 blevels_offset=mvl_vector_enum_levels(bvec);
