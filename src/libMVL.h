@@ -700,6 +700,7 @@ return(offset==0 ? NULL : (LIBMVL_VECTOR *)(&(((unsigned char*)data)[offset])));
  *  This function validates vector structure, but not the contents of the vector.
  * 
  *  @param data  pointer to memory mapped MVL file
+ *  @param data_size  size of memory mapped MVL file
  *  @param offset 64-bit offset into MVL file
  *  @return pointer to LIBMVL_VECTOR structure stored in MVL file
  */
@@ -795,6 +796,7 @@ switch(mvl_vector_type(vec)) {
  * 
  * @param L a pointer to previously retrieved LIBMVL_NAMED_LIST
  * @param data a pointer to beginning of memory mapped MVL file
+ * @param data_size size of memory mapped MVL file
  * @param tag_length length of character tag, or -1 to compute automatically
  * @param tag character tag
  * @param idx index into the entry
@@ -820,6 +822,7 @@ return(mvl_as_double(vec, idx));
  * 
  * @param L a pointer to previously retrieved LIBMVL_NAMED_LIST
  * @param data a pointer to beginning of memory mapped MVL file
+ * @param data_size size of memory mapped MVL file
  * @param tag_length length of character tag, or -1 to compute automatically
  * @param tag character tag
  * @param idx index into the entry
@@ -846,6 +849,7 @@ return(mvl_as_double_default(vec, idx, def));
  * 
  * @param L a pointer to previously retrieved LIBMVL_NAMED_LIST
  * @param data a pointer to beginning of memory mapped MVL file
+ * @param data_size size of memory mapped MVL file
  * @param tag_length length of character tag, or -1 to compute automatically
  * @param tag character tag
  * @param idx index into the entry
@@ -934,6 +938,7 @@ return(&(((const unsigned char *)(data))[start]));
 /*! @brief Get pointer to the start of string element idx from a packed list
  * @param vec a pointer to LIBMVL_VECTOR with type LIBMVL_PACKED_LIST64
  * @param data a pointer to beginning of  memory mapped MVL file
+ * @param data_size size of  memory mapped MVL file
  * @param idx entry index 
  * @return a pointer to the beginning of the data. 
  */
@@ -1474,7 +1479,7 @@ typedef struct {
 	unsigned char reserved;
 	} LIBMVL_SORTED_HASH_MAP;
 
-LIBMVL_SORTED_HASH_MAP * mvl_compute_sort_hash_map_in_memory(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *hash, unsigned char key_bits, unsigned char check_bits);
+LIBMVL_SORTED_HASH_MAP * mvl_compute_sorted_hash_map_in_memory(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *hash, unsigned char key_bits, unsigned char check_bits);
 void mvl_free_sorted_hash_map(LIBMVL_SORTED_HASH_MAP *shm);
 LIBMVL_OFFSET64 mvl_write_sorted_hash_map_index(LIBMVL_CONTEXT *ctx, LIBMVL_SORTED_HASH_MAP *shm);
 int mvl_load_sorted_hash_map_index(LIBMVL_CONTEXT *ctx, void *data, LIBMVL_OFFSET64 data_size, LIBMVL_OFFSET64 offset, LIBMVL_SORTED_HASH_MAP *shm);

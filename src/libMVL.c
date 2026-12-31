@@ -3376,14 +3376,14 @@ if(hash_map_size & hash_mask) {
  *  @param key_vec_count number of vectors in "key" table set
  *  @param key_vec an array of vectors in "key" table set
  *  @param key_vec_data an array of pointers to memory mapped areas those "key" vectors derive from. This allows computing hash from vectors drawn from different MVL files
- *  @param key_vec_data an array of lengths of memory mapped areas those "key" vectors derive from.
+ *  @param key_vec_data_length an array of lengths of memory mapped areas those "key" vectors derive from.
  *  @param key_hash an array of hashes of "key" vectors computed with mvl_hash_indices()
  *  @param indices_count  number of entries in indices array
  *  @param indices an array with indices into "main" table-like vector set
  *  @param vec_count number of vectors in "main" table set
  *  @param vec an array of vectors in "main" table set
  *  @param vec_data an array of pointers to memory mapped areas those "main" vectors derive from. This allows computing hash from vectors drawn from different MVL files
- *  @param vec_data an array of length of memory mapped areas those "main" vectors derive from.
+ *  @param vec_data_length an array of length of memory mapped areas those "main" vectors derive from.
  *  @param hm a previosly computed HASH_MAP of "main" table set
  *  @param key_last this is an output array of size key_indices_count that describes stretches of matches with indentical "key" rows. Thus for "key" row i, the corresponding stretch is key_last[i-1] to key_last[i]-1
  *  @param pairs_size the size of allocated key_match_indices and match_indices arrays. This value can be computed with mvl_hash_match_count().
@@ -3734,6 +3734,7 @@ ei->hash_map.vec_count=0;
  *  @param count the number of LIBMVL_VECTORS considered as columns in a table
  *  @param vec an array of pointers to LIBMVL_VECTORS considered as columns in a table
  *  @param data an array of pointers to memory mapped areas those LIBMVL_VECTORs derive from. This allows computing hash from vectors drawn from different MVL
+ *  @param data_length an array of sizes of memory mapped areas those LIBMVL_VECTORs derive from.
  *  @return an integer error code, or 0 on success
  */
 int mvl_compute_extent_index(LIBMVL_EXTENT_INDEX *ei, LIBMVL_OFFSET64 count, LIBMVL_VECTOR **vec, void **data, LIBMVL_OFFSET64 *data_length)
@@ -3909,9 +3910,11 @@ return(0);
  *
  *  @param count number of hash values
  *  @param hash  array of hash values
+ *  @param key_bits  the 0...(key_bits-1) bits of hash will be used for hash map key
+ *  @param check_bits  the key_bits..(key_bits+check_bits) bits of hash will be used to check matches
  *  @return pointer to fully formed SORTED_HASH_MAP, or NULL on failure
  */
-LIBMVL_SORTED_HASH_MAP * mvl_compute_sort_hash_map_in_memory(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *hash, unsigned char key_bits, unsigned char check_bits)
+LIBMVL_SORTED_HASH_MAP * mvl_compute_sorted_hash_map_in_memory(LIBMVL_OFFSET64 count, LIBMVL_OFFSET64 *hash, unsigned char key_bits, unsigned char check_bits)
 {
 LIBMVL_SORTED_HASH_MAP *shm;
 unsigned char count_bits;
