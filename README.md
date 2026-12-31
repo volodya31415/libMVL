@@ -45,6 +45,7 @@ The context is destroyed using mvl_free_context(ctx);
 
 In order to write to the MVL file the user needs to provide stdio FILE pointer using mvl_open():
 
+
 ```
     FILE *fout=fopen("test.mvl", "w");
 
@@ -66,7 +67,7 @@ of given type in DATA, which is a pointer an array. Each element of DATA has siz
 
 METADATA is an offset into the file pointing to one of the vectors. It is optional - provide 0 or LIBMVL_NO_METADATA if you don't need it.
 
-The METADATA can be used to store additional information using by external programs like R, as well as dimensions of multidimensional arrays.
+The METADATA can be used to store additional information helpful to external programs like R, as well as dimensions of multidimensional arrays.
 
 The function mvl_write_vector() is convenient for writing fully formed arrays. Take a look at functions mvl_write_concat_vectors(), mvl_indexed_copy_vector(), mvl_write_string() and others in libMVL.c file for more ways to write out data.
 
@@ -104,25 +105,25 @@ Some convenience functions for accessing vector data:
 * mvl_vector_length(vec) returns number of elements
 
 * mvl_vector_data(vec) returns the pointer to the start of the array:
-   + mvl_vector_data(vec).b for  char
-   + mvl_vector_data(vec).i for  integer
-   + mvl_vector_data(vec).i64 for  64 bit integers
-   + mvl_vector_data(vec).f for  float
-   + mvl_vector_data(vec).d for  double
-   + mvl_vector_data(vec).offset for  LIBMVL_OFFSET64 (unsigned 64-bit offset)
+   + mvl_vector_data_uint8(vec)  for  char
+   + mvl_vector_data_int32(vec)  for  integer
+   + mvl_vector_data_int64(vec)  for  64 bit integers
+   + mvl_vector_data_float(vec)  for  float
+   + mvl_vector_data_double(vec) for  double
+   + mvl_vector_data_offset(vec) for  LIBMVL_OFFSET64 (unsigned 64-bit offset)
 
 * mvl_vector_metadata_offset(vec) returns offset to metadata for this vector
 	
-A common sitation is a need to store or retrieved a named list that associates offsets with symbolic names.
-This is facilitated with LIBMVL_NAMED_LIST structure.
+A common sitation is a need to store or retrieve a named list that associates offsets with symbolic names.
+This is facilitated by the LIBMVL_NAMED_LIST structure.
 
-One creates it with 
+This structure is created with
 
     LIBMVL_NAMED_LIST *L=mvl_create_named_list(SIZE);
 
 SIZE is the expected size of the list, but it will grow as needed.
 
-The structure is freed with mvl_free_named_list(L). Note that context is not required - this is internal data only.
+The structure is freed with mvl_free_named_list(L). Note that the context is not required - this is internal data only.
 
 Elements are added to the list with mvl_add_list_entry() and retrieved with mvl_find_list_entry().
 
@@ -134,7 +135,7 @@ It can be read from loaded data with
 
     L=mvl_read_named_list(ctx, MAPPED_FILE, ofs);
 
-To accomodate named metadata attributes, it is stored as named list:
+Named metadata attributes are stored as a named list:
 
 ```
     moffset=mvl_write_attributes_list(ctx, L);
@@ -203,6 +204,9 @@ rows are compared for equality. The comparison is done by value, so it does not 
 
 * mvl_compute_extent_index() computes a hash based index that is particularly efficient when keys have many repeated values. Also see mvl_init_extent_index(),
 mvl_free_extent_index_arrays(), mvl_write_extent_index(), mvl_load_extent_index(), mvl_empty_extent_list() and mvl_get_extents()
+
+* mvl_compute_sorted_hash_map_in_memory() computes a hash based index that is suitable for unique or almost unique keys. Also see 
+mvl_free_sorted_hash_map(), mvl_write_sorted_hash_map_index(), mvl_load_sorted_hash_map_index()
 
 * mvl_normalize_vector() computes statistics useful for construction of spatial indices
 
